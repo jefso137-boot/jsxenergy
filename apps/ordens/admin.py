@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import OrdemServico, OsChecklistResposta, OsCustoExtraUso, OsMaterialUso
+from .models import OrdemServico, OsChecklistResposta, OsCustoExtraUso, OsMaterialUso, OsServicoExtraUso
 
 
 class OsMaterialUsoInline(admin.TabularInline):
@@ -32,6 +32,27 @@ class OsCustoExtraUsoInline(admin.TabularInline):
     readonly_fields = ("custo", "quantidade", "marcado", "texto", "qtd_fotos")
     can_delete = True
     verbose_name_plural = "Custos extras usados (registrados pelo técnico)"
+
+    def has_add_permission(self, request, obj=None):
+        return False
+
+    def qtd_fotos(self, obj):
+        return obj.fotos.count()
+
+    qtd_fotos.short_description = "Fotos"
+
+
+class OsServicoExtraUsoInline(admin.TabularInline):
+    """Permite excluir um item lançado errado (ex.: técnico deu baixa na OS
+    errada) sem precisar excluir a OS inteira. Os valores continuam somente
+    leitura - só a exclusão da linha é permitida."""
+
+    model = OsServicoExtraUso
+    extra = 0
+    fields = ("servico", "quantidade", "marcado", "texto", "qtd_fotos", "arquivo_pdf", "valor_manual")
+    readonly_fields = ("servico", "quantidade", "marcado", "texto", "qtd_fotos")
+    can_delete = True
+    verbose_name_plural = "Serviços extras usados (registrados pelo técnico)"
 
     def has_add_permission(self, request, obj=None):
         return False
@@ -98,7 +119,7 @@ class OrdemServicoAdmin(admin.ModelAdmin):
     def get_inlines(self, request, obj):
         if obj is None:
             return []
-        inlines = [OsChecklistRespostaInline, OsCustoExtraUsoInline]
+        inlines = [OsChecklistRespostaInline, OsCustoExtraUsoInline, OsServicoExtraUsoInline]
         if obj.tipo == "MANUTENCAO" or (obj.tipo == "INSTALACAO" and obj.cliente.precisa_material_ca):
             inlines.append(OsMaterialUsoInline)
         return inlines

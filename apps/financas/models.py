@@ -115,17 +115,38 @@ class CustoExtraCatalogo(models.Model):
 
 
 class ServicoCatalogo(models.Model):
-    """Serviço escolhido na criação da OS (hoje só pra manutenção, que não
-    tem valor automático fixo/por módulo como vistoria/instalação) - define
-    o valor cobrado automaticamente ao dar baixa. O administrativo ainda
-    pode sobrescrever esse valor só numa OS específica (ver
-    OrdemServico.valor_servico_manual)."""
+    """Serviço de manutenção: não tem valor automático fixo/por módulo como
+    vistoria/instalação, então o técnico escolhe quantos quiser (pode ser
+    mais de um) na hora da baixa, cada um com seu próprio registro (ver
+    apps.ordens.models.OsServicoExtraUso) - igual já funciona pra custos
+    extras. Também dá pra escolher um serviço único já na criação da OS
+    (OrdemServico.servico), pra quando o líder já sabe de antemão qual é.
+    O administrativo ainda pode sobrescrever o valor total só numa OS
+    específica (ver OrdemServico.valor_servico_manual)."""
 
     nome = models.CharField("Serviço", max_length=150)
     valor = models.DecimalField("Valor", max_digits=10, decimal_places=2, default=0)
     aplicavel_em = models.CharField(
         "Tipo de OS", max_length=12, choices=TipoOS.choices, default=TipoOS.MANUTENCAO,
         help_text="Em qual tipo de OS esse serviço pode ser escolhido na criação.",
+    )
+    tipo_campo = models.CharField(
+        "Como o técnico vai registrar",
+        max_length=15,
+        choices=TipoCampo.choices,
+        default=TipoCampo.FOTO,
+    )
+    cobranca_por_placa = models.BooleanField(
+        "Cobrar por placa", default=False,
+        help_text="Marque pra serviços cobrados por placa (ex.: remover placas a R$60 cada) - "
+        "diferente do valor por módulo da instalação. A quantidade vem sugerida com o total de "
+        "módulos do cliente, mas o técnico pode ajustar na baixa pro número de placas que esse "
+        "atendimento específico envolveu.",
+    )
+    valor_definido_pelo_tecnico = models.BooleanField(
+        "Técnico informa o valor na hora", default=False,
+        help_text="Marque quando o preço varia de serviço pra serviço - em vez do valor fixo do "
+        "catálogo, o técnico digita o valor dessa vez específica ao registrar o serviço extra.",
     )
     ativo = models.BooleanField("Ativo", default=True)
     criado_em = models.DateTimeField("Criado em", auto_now_add=True)

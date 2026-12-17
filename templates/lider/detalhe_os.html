@@ -150,4 +150,29 @@
     {% endif %}
 </section>
 
+<section class="jsx-card p-4 mb-4">
+    <h2 class="font-semibold text-ink mb-3">Serviços extras</h2>
+    {% if servicos_extras_usados %}
+    <div class="space-y-2">
+        {% for uso in servicos_extras_usados %}
+        <div class="flex justify-between items-center text-sm border-b border-gray-100 pb-2">
+            <span>
+                {% if uso.servico.valor_definido_pelo_tecnico %}{{ uso.servico.nome }}{% else %}{{ uso.quantidade }}x {{ uso.servico.nome }}{% endif %}
+                {% if uso.servico.tipo_campo == "ARQUIVO_PDF" and uso.arquivo_pdf %}
+                <a href="{{ uso.arquivo_pdf.url }}" target="_blank" class="text-xs text-orange underline ml-1">(ver PDF)</a>
+                {% endif %}
+            </span>
+            <span class="text-ink-muted">R$ {{ uso.subtotal|floatformat:2 }}</span>
+        </div>
+        {% endfor %}
+        <div class="flex justify-between font-semibold text-ink pt-2">
+            <span>Total</span>
+            <span>R$ {{ valor_servicos_extras_os|floatformat:2 }}</span>
+        </div>
+    </div>
+    {% else %}
+    <p class="text-sm text-ink-muted">Nenhum serviço extra registrado ainda.</p>
+    {% endif %}
+</section>
+
 {% endblock %}

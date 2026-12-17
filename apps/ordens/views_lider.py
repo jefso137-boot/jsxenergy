@@ -65,6 +65,7 @@ def detalhe_os(request, pk):
 
     materiais_usados = os.materiais_usados.select_related("material").all()
     custos_extras_usados = os.custos_extras.select_related("custo").all()
+    servicos_extras_usados = os.servicos_extras.select_related("servico").all()
     context = {
         "os": os,
         "checklist": checklist_com_respostas(os),
@@ -72,6 +73,8 @@ def detalhe_os(request, pk):
         "valor_materiais_os": sum((uso.subtotal() for uso in materiais_usados), start=0),
         "custos_extras_usados": custos_extras_usados,
         "valor_custos_extras_os": sum((uso.subtotal() for uso in custos_extras_usados), start=0),
+        "servicos_extras_usados": servicos_extras_usados,
+        "valor_servicos_extras_os": sum((uso.subtotal() for uso in servicos_extras_usados), start=0),
     }
     return render(request, "lider/detalhe_os.html", context)
 

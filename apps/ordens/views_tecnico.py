@@ -8,7 +8,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from apps.checklists.models import TipoCampo
-from apps.financas.models import ConfiguracaoPreco, CustoExtraCatalogo, MaterialCatalogo
+from apps.financas.models import ConfiguracaoPreco, CustoExtraCatalogo, MaterialCatalogo, ServicoCatalogo
 from apps.relatorios.pdf import gerar_materiais_pdf_bytes, gerar_orcamento_pdf_bytes, gerar_pdf_os
 
 from .decorators import tecnico_required
@@ -19,6 +19,8 @@ from .models import (
     OsCustoExtraFoto,
     OsCustoExtraUso,
     OsMaterialUso,
+    OsServicoExtraFoto,
+    OsServicoExtraUso,
     StatusOS,
 )
 from .utils import ORDENACAO_PRIORIDADE_STATUS, checklist_com_respostas
@@ -276,6 +278,89 @@ def detalhe_os(request, pk):
             messages.success(request, "Custo extra removido.")
             return redirect("tecnico_detalhe_os", pk=os.pk)
 
+        if acao == "salvar_servicos_extras":
+            catalogo = {
+                str(s.id): s for s in ServicoCatalogo.objects.filter(ativo=True, aplicavel_em=os.tipo)
+            }
+            salvos = 0
+            for servico_id in request.POST.getlist("servico_id"):
+                servico = catalogo.get(servico_id)
+                if not servico:
+                    continue
+
+                # Diferente do custo por m² (que recalcula sozinho com o total de módulos do
+                # cliente), aqui a quantidade é sempre a que o técnico digitou - mesmo quando o
+                # serviço é "por placa", esse atendimento pode ter envolvido só parte das placas
+                # do cliente (ex.: remover 5 de 20). O campo vem sugerido com o total de módulos
+                # (ver template), mas quem decide é o técnico.
+                quantidade_raw = request.POST.get(f"quantidade_{servico_id}", "1")
+                quantidade = int(quantidade_raw) if quantidade_raw.isdigit() and int(quantidade_raw) >= 1 else 1
+
+                fotos_novas = []
+                defaults = {"quantidade": quantidade}
+                if servico.tipo_campo == TipoCampo.CAIXA_SELECAO:
+                    defaults["marcado"] = request.POST.get(f"marcado_{servico_id}") == "on"
+                elif servico.tipo_campo == TipoCampo.TEXTO:
+                    defaults["texto"] = request.POST.get(f"texto_{servico_id}", "").strip()
+                elif servico.tipo_campo == TipoCampo.FOTO:
+                    fotos_novas = request.FILES.getlist(f"foto_{servico_id}")
+                    if not fotos_novas:
+                        continue
+                elif servico.tipo_campo == TipoCampo.ARQUIVO_PDF:
+                    arquivo_pdf = request.FILES.get(f"arquivo_{servico_id}")
+                    if not arquivo_pdf:
+                        continue
+                    defaults["arquivo_pdf"] = arquivo_pdf
+                elif servico.tipo_campo == TipoCampo.FOTO_TEXTO:
+                    fotos_novas = request.FILES.getlist(f"foto_{servico_id}")
+                    texto_material = request.POST.get(f"texto_{servico_id}", "").strip()
+                    if not fotos_novas and not texto_material:
+                        continue
+                    defaults["texto"] = texto_material
+
+                if servico.valor_definido_pelo_tecnico:
+                    valor_raw = request.POST.get(f"valor_{servico_id}", "").strip().replace(",", ".")
+                    try:
+                        valor_manual = Decimal(valor_raw)
+                    except (InvalidOperation, ValueError):
+                        valor_manual = None
+                    if not valor_manual or valor_manual <= 0:
+                        messages.error(request, f"Informe um valor válido para \"{servico.nome}\".")
+                        continue
+                    defaults["valor_manual"] = valor_manual
+
+                uso, criado = OsServicoExtraUso.objects.get_or_create(os=os, servico=servico, defaults=defaults)
+                if not criado:
+                    uso.quantidade = quantidade
+                    if servico.tipo_campo == TipoCampo.CAIXA_SELECAO:
+                        uso.marcado = defaults["marcado"]
+                    elif servico.tipo_campo == TipoCampo.TEXTO:
+                        uso.texto = defaults["texto"]
+                    elif servico.tipo_campo == TipoCampo.ARQUIVO_PDF:
+                        uso.arquivo_pdf = defaults["arquivo_pdf"]
+                    elif servico.tipo_campo == TipoCampo.FOTO_TEXTO:
+                        uso.texto = defaults["texto"]
+                    if servico.valor_definido_pelo_tecnico:
+                        uso.valor_manual = defaults["valor_manual"]
+                    uso.save()
+
+                for arquivo in fotos_novas:
+                    OsServicoExtraFoto.objects.create(uso=uso, foto=arquivo)
+
+                salvos += 1
+            if salvos:
+                _atualizar_pdf_se_concluida(request, os)
+                messages.success(request, "Serviços extras registrados.")
+            else:
+                messages.error(request, "Nenhum serviço extra válido para registrar.")
+            return redirect("tecnico_detalhe_os", pk=os.pk)
+
+        if acao == "excluir_servico_extra":
+            OsServicoExtraUso.objects.filter(os=os, pk=request.POST.get("uso_id")).delete()
+            _atualizar_pdf_se_concluida(request, os)
+            messages.success(request, "Serviço extra removido.")
+            return redirect("tecnico_detalhe_os", pk=os.pk)
+
         if acao == "salvar_narrativa":
             narrativa_form = OsNarrativaForm(request.POST, instance=os)
             if narrativa_form.is_valid():
@@ -348,6 +433,7 @@ def detalhe_os(request, pk):
 
     materiais_usados = os.materiais_usados.select_related("material").all()
     custos_extras_usados = os.custos_extras.select_related("custo").prefetch_related("fotos").all()
+    servicos_extras_usados = os.servicos_extras.select_related("servico").prefetch_related("fotos").all()
     context = {
         "os": os,
         "checklist": checklist_com_respostas(os),
@@ -360,5 +446,10 @@ def detalhe_os(request, pk):
         "custos_extras_disponiveis": CustoExtraCatalogo.objects.filter(ativo=True)
         .filter(CustoExtraCatalogo.filtro_aplicavel_em(os.tipo))
         .exclude(id__in=custos_extras_usados.values_list("custo_id", flat=True)),
+        "servicos_extras_usados": servicos_extras_usados,
+        "servicos_extras_disponiveis": ServicoCatalogo.objects.filter(ativo=True, aplicavel_em=os.tipo).exclude(
+            id__in=servicos_extras_usados.values_list("servico_id", flat=True)
+        ),
+        "quantidade_modulos_cliente": os.cliente.quantidade_modulos,
     }
     return render(request, "tecnico/detalhe_os.html", context)

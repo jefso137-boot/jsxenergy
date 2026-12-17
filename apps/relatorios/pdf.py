@@ -125,6 +125,35 @@ def montar_contexto(ordem_servico):
                 entrada["texto"] = uso.texto
             fotos.append(entrada)
 
+    for uso in ordem_servico.servicos_extras.select_related("servico").prefetch_related("fotos"):
+        if not uso.respondido():
+            continue
+        if uso.servico.tipo_campo in (TipoCampo.FOTO, TipoCampo.FOTO_TEXTO):
+            fotos_uso = list(uso.fotos.all())
+            legenda = uso.texto if uso.servico.tipo_campo == TipoCampo.FOTO_TEXTO else ""
+            if fotos_uso:
+                for indice, foto_uso in enumerate(fotos_uso, start=1):
+                    titulo = uso.servico.nome
+                    if len(fotos_uso) > 1:
+                        titulo = f"{titulo} ({indice}/{len(fotos_uso)})"
+                    fotos.append(
+                        {
+                            "titulo_secao": titulo,
+                            "legenda": legenda,
+                            "data_uri": _foto_para_data_uri(foto_uso.foto),
+                            "texto": "",
+                        }
+                    )
+            else:
+                fotos.append(
+                    {"titulo_secao": uso.servico.nome, "legenda": "", "data_uri": None, "texto": uso.texto}
+                )
+        else:
+            entrada = {"titulo_secao": uso.servico.nome, "legenda": "", "data_uri": None, "texto": ""}
+            if uso.servico.tipo_campo == TipoCampo.TEXTO:
+                entrada["texto"] = uso.texto
+            fotos.append(entrada)
+
     data_relatorio = ordem_servico.data_conclusao or timezone.now()
 
     return {
@@ -156,6 +185,7 @@ def gerar_pdf_os(ordem_servico):
 def montar_contexto_materiais(ordem_servico):
     materiais = ordem_servico.materiais_usados.select_related("material").all()
     custos_extras = ordem_servico.custos_extras.select_related("custo").all()
+    servicos_extras = ordem_servico.servicos_extras.select_related("servico").all()
 
     itens = []
     for uso in materiais:
@@ -177,6 +207,16 @@ def montar_contexto_materiais(ordem_servico):
         itens.append(
             {
                 "nome": uso.custo.nome,
+                "preco": preco_unitario,
+                "quantidade": uso.quantidade,
+                "valor": uso.subtotal(),
+            }
+        )
+    for uso in servicos_extras:
+        preco_unitario = uso.servico.valor if uso.valor_manual is None else None
+        itens.append(
+            {
+                "nome": uso.servico.nome,
                 "preco": preco_unitario,
                 "quantidade": uso.quantidade,
                 "valor": uso.subtotal(),

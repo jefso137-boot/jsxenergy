@@ -645,6 +645,363 @@ function jsxBindFotoPicker(picker) {
 })();
 </script>
 
+<!-- ===================== SERVIÇOS EXTRAS ===================== -->
+<section class="jsx-card p-4 mb-4">
+    <h2 class="font-semibold text-ink mb-3">Serviços extras</h2>
+    <p class="text-xs text-ink-muted -mt-1 mb-3">
+        Pode adicionar quantos serviços de manutenção forem necessários (ex.: remover placas +
+        reinstalação), cada um com seu próprio valor e quantidade.
+    </p>
+
+    <div class="space-y-3 mb-4">
+        {% for uso in servicos_extras_usados %}
+        <div class="border-b border-gray-100 pb-3">
+            <div class="flex justify-between items-center text-sm mb-1">
+                <span>
+                    {% if uso.servico.valor_definido_pelo_tecnico %}{{ uso.servico.nome }}{% else %}{{ uso.quantidade }}x {{ uso.servico.nome }}{% endif %}
+                </span>
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="acao" value="excluir_servico_extra">
+                    <input type="hidden" name="uso_id" value="{{ uso.id }}">
+                    <button type="submit" class="text-xs text-red-600">Excluir</button>
+                </form>
+            </div>
+            {% if uso.servico.valor_definido_pelo_tecnico %}
+            <p class="text-sm font-semibold text-ink mb-1">R$ {{ uso.subtotal|floatformat:2 }}</p>
+            {% endif %}
+            {% if uso.servico.tipo_campo == "FOTO" %}
+            <div class="flex flex-wrap gap-2">
+                {% for foto in uso.fotos.all %}
+                <img src="{{ foto.foto.url }}" class="w-20 h-20 object-cover rounded-xl">
+                {% empty %}
+                <p class="text-sm text-ink-muted">Sem foto ainda</p>
+                {% endfor %}
+            </div>
+            {% elif uso.servico.tipo_campo == "TEXTO" %}
+            <p class="text-sm text-ink-muted">{{ uso.texto|default:"—" }}</p>
+            {% elif uso.servico.tipo_campo == "CAIXA_SELECAO" %}
+            <p class="text-sm text-ink-muted">{% if uso.marcado %}Confirmado{% else %}Não confirmado{% endif %}</p>
+            {% elif uso.servico.tipo_campo == "ARQUIVO_PDF" %}
+            {% if uso.arquivo_pdf %}
+            <a href="{{ uso.arquivo_pdf.url }}" target="_blank" class="text-sm text-orange font-semibold underline">Ver arquivo PDF</a>
+            {% else %}
+            <p class="text-sm text-ink-muted">Sem arquivo ainda</p>
+            {% endif %}
+            {% elif uso.servico.tipo_campo == "FOTO_TEXTO" %}
+            <p class="text-sm text-ink-muted mb-2">{{ uso.texto|default:"Sem descrição ainda" }}</p>
+            <div class="flex flex-wrap gap-2">
+                {% for foto in uso.fotos.all %}
+                <img src="{{ foto.foto.url }}" class="w-20 h-20 object-cover rounded-xl">
+                {% empty %}
+                <p class="text-sm text-ink-muted">Sem foto ainda</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+        {% empty %}
+        <p class="text-sm text-ink-muted">Nenhum serviço extra adicionado ainda.</p>
+        {% endfor %}
+    </div>
+
+    <form method="post" enctype="multipart/form-data" id="form-servicos-extras" class="space-y-3">
+        {% csrf_token %}
+        <input type="hidden" name="acao" value="salvar_servicos_extras">
+
+        <div id="servicos-pendentes" class="space-y-3"></div>
+
+        <div id="servico-picker-row" class="flex gap-2 items-end {% if not servicos_extras_disponiveis %}hidden{% endif %}">
+            <div class="flex-1">
+                <label class="block text-sm font-medium mb-1">Serviço</label>
+                <select id="servico-select" class="w-full jsx-input px-3 py-2">
+                    <option value="">Selecione...</option>
+                    {% for s in servicos_extras_disponiveis %}
+                    <option value="{{ s.id }}" data-tipo="{{ s.tipo_campo }}" data-cobranca-por-placa="{% if s.cobranca_por_placa %}1{% endif %}"
+                            data-valor-manual="{% if s.valor_definido_pelo_tecnico %}1{% endif %}">{{ s.nome }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <button type="button" id="btn-add-servico" class="jsx-btn-navy text-sm px-4 py-2">
+                + Adicionar
+            </button>
+        </div>
+        <p id="servicos-sem-opcao" class="text-sm text-ink-muted {% if servicos_extras_disponiveis %}hidden{% endif %}">
+            Nenhum serviço extra disponível para adicionar.
+        </p>
+
+        <button type="submit" id="btn-salvar-servicos" class="jsx-btn-primary w-full py-2.5 hidden">
+            Salvar serviços extras
+        </button>
+    </form>
+</section>
+
+<script>
+(function () {
+    var select = document.getElementById('servico-select');
+    if (!select) return;
+
+    var quantidadeModulos = {{ quantidade_modulos_cliente }};
+    var btnAdd = document.getElementById('btn-add-servico');
+    var pendentesDiv = document.getElementById('servicos-pendentes');
+    var btnSalvar = document.getElementById('btn-salvar-servicos');
+    var pickerRow = document.getElementById('servico-picker-row');
+    var semOpcaoMsg = document.getElementById('servicos-sem-opcao');
+
+    function atualizarVisibilidade() {
+        var temOpcoes = select.options.length > 1;
+        pickerRow.classList.toggle('hidden', !temOpcoes);
+        semOpcaoMsg.classList.toggle('hidden', temOpcoes);
+        btnSalvar.classList.toggle('hidden', pendentesDiv.children.length === 0);
+    }
+
+    btnAdd.addEventListener('click', function () {
+        var option = select.options[select.selectedIndex];
+        if (!option.value) return;
+        var tipo = option.getAttribute('data-tipo');
+
+        var row = document.createElement('div');
+        row.className = 'jsx-input px-3 py-2';
+
+        var topo = document.createElement('div');
+        topo.className = 'flex justify-between items-center text-sm mb-2';
+
+        var texto = document.createElement('span');
+        texto.textContent = option.textContent;
+        topo.appendChild(texto);
+
+        var btnRemover = document.createElement('button');
+        btnRemover.type = 'button';
+        btnRemover.className = 'text-xs text-red-600';
+        btnRemover.textContent = 'Remover';
+        topo.appendChild(btnRemover);
+
+        row.appendChild(topo);
+
+        var inputServicoId = document.createElement('input');
+        inputServicoId.type = 'hidden';
+        inputServicoId.name = 'servico_id';
+        inputServicoId.value = option.value;
+        row.appendChild(inputServicoId);
+
+        var cobrancaPorPlaca = option.getAttribute('data-cobranca-por-placa') === '1';
+        var valorManual = option.getAttribute('data-valor-manual') === '1';
+
+        if (valorManual) {
+            var valorWrapper = document.createElement('div');
+            valorWrapper.className = 'mb-2';
+            var valorLabel = document.createElement('label');
+            valorLabel.className = 'block text-xs font-medium mb-1 text-ink-muted';
+            valorLabel.textContent = 'Valor (R$) desse serviço';
+            var valorInput = document.createElement('input');
+            valorInput.type = 'number';
+            valorInput.step = '0.01';
+            valorInput.min = '0.01';
+            valorInput.name = 'valor_' + option.value;
+            valorInput.placeholder = '0,00';
+            valorInput.required = true;
+            valorInput.className = 'w-28 jsx-input px-3 py-1.5 text-sm';
+            valorWrapper.appendChild(valorLabel);
+            valorWrapper.appendChild(valorInput);
+            row.appendChild(valorWrapper);
+        } else {
+            var qtdWrapper = document.createElement('div');
+            qtdWrapper.className = 'mb-2';
+            var qtdLabel = document.createElement('label');
+            qtdLabel.className = 'block text-xs font-medium mb-1 text-ink-muted';
+            qtdLabel.textContent = cobrancaPorPlaca ? 'Quantidade de placas' : 'Quantidade';
+            var qtdInput = document.createElement('input');
+            qtdInput.type = 'number';
+            qtdInput.name = 'quantidade_' + option.value;
+            qtdInput.min = '1';
+            // Sugestão: o total de módulos do cliente - mas esse atendimento pode ter envolvido só
+            // parte das placas, então o técnico ajusta aqui se for o caso.
+            qtdInput.value = cobrancaPorPlaca ? String(quantidadeModulos) : '1';
+            qtdInput.className = 'w-24 jsx-input px-3 py-1.5 text-sm';
+            qtdWrapper.appendChild(qtdLabel);
+            qtdWrapper.appendChild(qtdInput);
+            row.appendChild(qtdWrapper);
+        }
+
+        if (tipo === 'CAIXA_SELECAO') {
+            var label = document.createElement('label');
+            label.className = 'flex items-center gap-2';
+            var checkbox = document.createElement('input');
+            checkbox.type = 'checkbox';
+            checkbox.name = 'marcado_' + option.value;
+            checkbox.className = 'w-5 h-5 accent-orange';
+            var span = document.createElement('span');
+            span.className = 'text-sm text-ink-muted';
+            span.textContent = 'Marcar como confirmado';
+            label.appendChild(checkbox);
+            label.appendChild(span);
+            row.appendChild(label);
+        } else if (tipo === 'TEXTO') {
+            var textarea = document.createElement('textarea');
+            textarea.name = 'texto_' + option.value;
+            textarea.rows = 2;
+            textarea.placeholder = 'Descreva';
+            textarea.className = 'w-full text-sm jsx-textarea px-3 py-1.5';
+            row.appendChild(textarea);
+        } else if (tipo === 'ARQUIVO_PDF') {
+            var labelArquivo = document.createElement('label');
+            labelArquivo.className = 'block jsx-btn-navy text-center py-2 cursor-pointer';
+            labelArquivo.textContent = 'Selecionar arquivo PDF';
+            var inputArquivo = document.createElement('input');
+            inputArquivo.type = 'file';
+            inputArquivo.name = 'arquivo_' + option.value;
+            inputArquivo.accept = 'application/pdf';
+            inputArquivo.className = 'hidden';
+            labelArquivo.appendChild(inputArquivo);
+            row.appendChild(labelArquivo);
+
+            var nomeArquivo = document.createElement('p');
+            nomeArquivo.className = 'text-xs text-ink-muted mt-1';
+            row.appendChild(nomeArquivo);
+
+            inputArquivo.addEventListener('change', function () {
+                nomeArquivo.textContent = inputArquivo.files.length ? inputArquivo.files[0].name : '';
+            });
+        } else if (tipo === 'FOTO_TEXTO') {
+            var textareaMaterial = document.createElement('textarea');
+            textareaMaterial.name = 'texto_' + option.value;
+            textareaMaterial.rows = 2;
+            textareaMaterial.placeholder = 'Descreva o que foi feito';
+            textareaMaterial.className = 'w-full text-sm jsx-textarea px-3 py-1.5 mb-2';
+            row.appendChild(textareaMaterial);
+
+            var fotosWrapperFT = document.createElement('div');
+            fotosWrapperFT.className = 'space-y-2';
+
+            var criarFileInputFT = function () {
+                var container = document.createElement('div');
+                var picker = document.createElement('div');
+                picker.className = 'foto-picker flex gap-2';
+
+                var labelCameraFT = document.createElement('label');
+                labelCameraFT.className = 'flex-1 jsx-btn-navy text-center py-2 cursor-pointer';
+                labelCameraFT.textContent = 'Tirar foto';
+                var inputCameraFT = document.createElement('input');
+                inputCameraFT.type = 'file';
+                inputCameraFT.name = 'foto_' + option.value;
+                inputCameraFT.accept = 'image/*';
+                inputCameraFT.capture = 'environment';
+                inputCameraFT.className = 'hidden';
+                labelCameraFT.appendChild(inputCameraFT);
+
+                var labelGaleriaFT = document.createElement('label');
+                labelGaleriaFT.className = 'flex-1 jsx-btn-secondary text-center py-2 cursor-pointer';
+                labelGaleriaFT.textContent = 'Galeria';
+                var inputGaleriaFT = document.createElement('input');
+                inputGaleriaFT.type = 'file';
+                inputGaleriaFT.name = 'foto_' + option.value;
+                inputGaleriaFT.accept = 'image/*';
+                inputGaleriaFT.className = 'hidden';
+                labelGaleriaFT.appendChild(inputGaleriaFT);
+
+                picker.appendChild(labelCameraFT);
+                picker.appendChild(labelGaleriaFT);
+
+                var previewFT = document.createElement('div');
+                previewFT.className = 'foto-preview mt-2';
+
+                container.appendChild(picker);
+                container.appendChild(previewFT);
+
+                jsxBindFotoPicker(picker);
+
+                return container;
+            };
+
+            fotosWrapperFT.appendChild(criarFileInputFT());
+            row.appendChild(fotosWrapperFT);
+
+            var btnMaisFotoFT = document.createElement('button');
+            btnMaisFotoFT.type = 'button';
+            btnMaisFotoFT.className = 'text-xs text-orange font-medium mt-1';
+            btnMaisFotoFT.textContent = '+ mais uma foto';
+            btnMaisFotoFT.addEventListener('click', function () {
+                fotosWrapperFT.appendChild(criarFileInputFT());
+            });
+            row.appendChild(btnMaisFotoFT);
+        } else {
+            var fotosWrapper = document.createElement('div');
+            fotosWrapper.className = 'space-y-2';
+
+            var criarFileInput = function () {
+                var container = document.createElement('div');
+
+                var picker = document.createElement('div');
+                picker.className = 'foto-picker flex gap-2';
+
+                var labelCamera = document.createElement('label');
+                labelCamera.className = 'flex-1 jsx-btn-navy text-center py-2 cursor-pointer';
+                labelCamera.textContent = 'Tirar foto';
+                var inputCamera = document.createElement('input');
+                inputCamera.type = 'file';
+                inputCamera.name = 'foto_' + option.value;
+                inputCamera.accept = 'image/*';
+                inputCamera.capture = 'environment';
+                inputCamera.className = 'hidden';
+                labelCamera.appendChild(inputCamera);
+
+                var labelGaleria = document.createElement('label');
+                labelGaleria.className = 'flex-1 jsx-btn-secondary text-center py-2 cursor-pointer';
+                labelGaleria.textContent = 'Galeria';
+                var inputGaleria = document.createElement('input');
+                inputGaleria.type = 'file';
+                inputGaleria.name = 'foto_' + option.value;
+                inputGaleria.accept = 'image/*';
+                inputGaleria.className = 'hidden';
+                labelGaleria.appendChild(inputGaleria);
+
+                picker.appendChild(labelCamera);
+                picker.appendChild(labelGaleria);
+
+                var preview = document.createElement('div');
+                preview.className = 'foto-preview mt-2';
+
+                container.appendChild(picker);
+                container.appendChild(preview);
+
+                jsxBindFotoPicker(picker);
+
+                return container;
+            };
+
+            fotosWrapper.appendChild(criarFileInput());
+            row.appendChild(fotosWrapper);
+
+            var btnMaisFoto = document.createElement('button');
+            btnMaisFoto.type = 'button';
+            btnMaisFoto.className = 'text-xs text-orange font-medium mt-1';
+            btnMaisFoto.textContent = '+ mais uma foto';
+            btnMaisFoto.addEventListener('click', function () {
+                fotosWrapper.appendChild(criarFileInput());
+            });
+            row.appendChild(btnMaisFoto);
+        }
+
+        var novaOpcao = document.createElement('option');
+        novaOpcao.value = option.value;
+        novaOpcao.textContent = option.textContent;
+        novaOpcao.setAttribute('data-tipo', tipo);
+
+        btnRemover.addEventListener('click', function () {
+            select.appendChild(novaOpcao);
+            row.remove();
+            atualizarVisibilidade();
+        });
+
+        pendentesDiv.appendChild(row);
+        option.remove();
+        select.value = '';
+        atualizarVisibilidade();
+    });
+
+    atualizarVisibilidade();
+})();
+</script>
+
 <!-- ===================== RELATÓRIO (conteúdo do PDF) ===================== -->
 <section class="jsx-card p-4 mb-4">
     <h2 class="font-semibold text-ink mb-3">Informações do relatório</h2>

@@ -32,6 +32,8 @@ class CustoExtraCatalogoAdmin(admin.ModelAdmin):
 
 @admin.register(ServicoCatalogo)
 class ServicoCatalogoAdmin(admin.ModelAdmin):
-    list_display = ("nome", "valor", "aplicavel_em", "ativo")
-    list_filter = ("ativo", "aplicavel_em")
+    list_display = (
+        "nome", "valor", "aplicavel_em", "cobranca_por_placa", "tipo_campo", "valor_definido_pelo_tecnico", "ativo",
+    )
+    list_filter = ("ativo", "aplicavel_em", "tipo_campo", "cobranca_por_placa", "valor_definido_pelo_tecnico")
     search_fields = ("nome",)

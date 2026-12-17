@@ -260,3 +260,69 @@ class OsCustoExtraFoto(models.Model):
 
     def __str__(self):
         return f"Foto de {self.uso.custo.nome}"
+
+
+class OsServicoExtraUso(models.Model):
+    """Um serviço de manutenção lançado na baixa - igual custo extra, dá pra
+    lançar quantos quiser na mesma OS (ex.: remover placas + reinstalação),
+    cada um com sua própria quantidade. Diferente de custo por m², a
+    quantidade aqui é a que o técnico digitou (não recalculada a partir do
+    total de módulos do cliente) - o atendimento pode ter envolvido só
+    parte das placas do cliente."""
+
+    os = models.ForeignKey(OrdemServico, on_delete=models.CASCADE, related_name="servicos_extras")
+    servico = models.ForeignKey(
+        "financas.ServicoCatalogo", on_delete=models.PROTECT, related_name="usos"
+    )
+    quantidade = models.PositiveIntegerField("Quantidade", default=1)
+    marcado = models.BooleanField("Marcado", default=False)
+    texto = models.TextField("Texto", blank=True)
+    valor_manual = models.DecimalField(
+        "Valor manual (substitui o cálculo)", max_digits=10, decimal_places=2, null=True, blank=True,
+        help_text="Preencha só para sobrescrever, nesta OS específica, o valor que seria calculado "
+        "automaticamente. Deixe em branco para usar o cálculo normal.",
+    )
+    arquivo_pdf = models.FileField(
+        "Arquivo (PDF)", upload_to="servicos_extra_arquivos/", null=True, blank=True,
+        validators=[FileExtensionValidator(allowed_extensions=["pdf"])],
+    )
+    criado_em = models.DateTimeField("Registrado em", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Serviço extra usado na OS"
+        verbose_name_plural = "Serviços extras usados na OS"
+        unique_together = ("os", "servico")
+
+    def subtotal(self):
+        if self.valor_manual is not None:
+            return self.valor_manual
+        return self.quantidade * self.servico.valor
+
+    def respondido(self):
+        tipo = self.servico.tipo_campo
+        if tipo == "TEXTO":
+            return bool(self.texto.strip())
+        if tipo == "FOTO":
+            return self.fotos.exists()
+        if tipo == "ARQUIVO_PDF":
+            return bool(self.arquivo_pdf)
+        if tipo == "FOTO_TEXTO":
+            return self.fotos.exists() or bool(self.texto.strip())
+        return self.marcado
+
+    def __str__(self):
+        return f"{self.servico.nome} (OS #{self.os_id})"
+
+
+class OsServicoExtraFoto(models.Model):
+    uso = models.ForeignKey(OsServicoExtraUso, on_delete=models.CASCADE, related_name="fotos")
+    foto = models.ImageField("Foto", upload_to="servicos_extra_fotos/")
+    criado_em = models.DateTimeField("Enviada em", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Foto de serviço extra"
+        verbose_name_plural = "Fotos de serviço extra"
+        ordering = ["criado_em"]
+
+    def __str__(self):
+        return f"Foto de {self.uso.servico.nome}"

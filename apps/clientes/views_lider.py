@@ -15,6 +15,7 @@ from apps.ordens.models import (
     OsCustoExtraFoto,
     OsCustoExtraUso,
     OsMaterialUso,
+    OsServicoExtraUso,
     StatusOS,
 )
 from apps.relatorios.pdf import gerar_orcamento_pdf_bytes, gerar_recibo_pdf_bytes, os_referencia_recibo
@@ -139,6 +140,21 @@ def montar_grupos_do_lider(lider):
                 }
             )
 
+        # Serviços extras (ex.: remover placas, reinstalação) viram linha "servico" igual o
+        # serviço único escolhido na criação - sem link próprio de detalhe (basta abrir a OS).
+        servicos_extras = OsServicoExtraUso.objects.filter(os=os).select_related("servico")
+        for uso in servicos_extras:
+            grupos[periodo].append(
+                {
+                    "cliente": os.cliente,
+                    "os": os,
+                    "descricao": uso.servico.nome,
+                    "valor": uso.subtotal(),
+                    "tipo_linha": "servico",
+                    "uso_id": None,
+                }
+            )
+
     instalacoes = OrdemServico.objects.filter(
         criado_por=lider, tipo=TipoOS.INSTALACAO, status=StatusOS.CONCLUIDA
     ).select_related("cliente")
@@ -190,14 +206,29 @@ def montar_grupos_do_lider(lider):
                 }
             )
 
-    # Manutenção não tem valor base fixo/por módulo como vistoria/instalação:
-    # o líder escolhe um "serviço" do catálogo na criação da OS (os.servico),
-    # e o valor dele vira a linha "servico" automaticamente ao dar baixa. Se
-    # nenhum serviço for escolhido, não há linha automática - o valor pode
-    # ainda assim ser lançado como custo extra na hora (ver loop abaixo).
-    # Em qualquer um dos dois casos, o administrativo pode sobrescrever só
-    # nesta OS com valor_servico_manual. Materiais seguem o padrão agregado
-    # da instalação.
+        servicos_extras = OsServicoExtraUso.objects.filter(os=os).select_related("servico")
+        for uso in servicos_extras:
+            grupos[periodo].append(
+                {
+                    "cliente": cliente,
+                    "os": os,
+                    "descricao": uso.servico.nome,
+                    "valor": uso.subtotal(),
+                    "tipo_linha": "servico",
+                    "uso_id": None,
+                }
+            )
+
+    # Manutenção não tem valor base fixo/por módulo como vistoria/instalação. O
+    # líder pode escolher um "serviço" único já na criação da OS (os.servico),
+    # que vira a linha "servico" automaticamente ao dar baixa - mas o técnico
+    # também pode lançar quantos serviços extras forem necessários na baixa
+    # (ex.: remover placas + reinstalação, cada um com sua própria quantidade
+    # de placas), que viram uma linha "servico" cada (ver loop logo abaixo).
+    # Nenhum dos dois é obrigatório - pode não ter serviço nenhum escolhido na
+    # criação e só os extras da baixa. O administrativo pode sobrescrever só
+    # o valor do serviço único (valor_servico_manual) numa OS específica.
+    # Materiais seguem o padrão agregado da instalação.
     manutencoes = OrdemServico.objects.filter(
         criado_por=lider, tipo=TipoOS.MANUTENCAO, status=StatusOS.CONCLUIDA
     ).select_related("cliente", "servico")
@@ -252,6 +283,19 @@ def montar_grupos_do_lider(lider):
                     "valor": uso.subtotal(),
                     "tipo_linha": "custo_extra",
                     "uso_id": uso.pk,
+                }
+            )
+
+        servicos_extras = OsServicoExtraUso.objects.filter(os=os).select_related("servico")
+        for uso in servicos_extras:
+            grupos[periodo].append(
+                {
+                    "cliente": cliente,
+                    "os": os,
+                    "descricao": uso.servico.nome,
+                    "valor": uso.subtotal(),
+                    "tipo_linha": "servico",
+                    "uso_id": None,
                 }
             )
 
