@@ -96,6 +96,14 @@ class OrdemServico(models.Model):
         "OS específica, o valor automático do serviço (vistoria fixa, instalação por módulo, ou "
         "serviço de manutenção escolhido). Deixe em branco no uso normal.",
     )
+    valor_total_manual = models.DecimalField(
+        "Valor TOTAL manual (admin)", max_digits=10, decimal_places=2, null=True, blank=True,
+        help_text="Preenchido só pelo administrativo. Substitui, só nesta OS específica, o valor "
+        "TOTAL que vai pra medição - serviço + materiais + custos extras + serviços extras juntos, "
+        "não só o serviço. Use pra corrigir rápido um valor lançado errado ou aplicar um desconto no "
+        "total final, sem precisar mexer em cada item lançado pelo técnico. Deixe em branco no uso "
+        "normal (o valor continua sendo a soma de cada item, como sempre foi).",
+    )
 
     criado_em = models.DateTimeField("Criado em", auto_now_add=True)
 

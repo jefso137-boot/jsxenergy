@@ -108,10 +108,12 @@ class OrdemServicoAdmin(admin.ModelAdmin):
         (
             "Precificação (admin)",
             {
-                "fields": ("valor_servico_manual",),
-                "description": "Só o administrativo edita isto. Preencher substitui, só nesta OS, "
-                "o valor automático do serviço (vistoria fixa, instalação por módulo, ou o serviço "
-                "de manutenção escolhido).",
+                "fields": ("valor_servico_manual", "valor_total_manual"),
+                "description": "Só o administrativo edita isto. \"Valor manual do serviço\" substitui "
+                "só o serviço (vistoria fixa, instalação por módulo, ou serviço de manutenção "
+                "escolhido). \"Valor TOTAL manual\" substitui o valor final inteiro que vai pra "
+                "medição - serviço + materiais + custos extras + serviços extras juntos - útil pra "
+                "corrigir um erro rápido ou aplicar um desconto sem mexer em cada item.",
             },
         ),
     )

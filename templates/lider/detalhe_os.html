@@ -11,6 +11,13 @@
 {% endif %}
 <p class="text-xs text-gray-400 mb-3">Agendada para {{ os.data_agendada|date:"d/m/Y" }}</p>
 
+{% if os.valor_total_manual is not None %}
+<div class="jsx-card p-3 mb-4 bg-orange/10 border border-orange/30">
+    <p class="text-sm font-semibold text-ink">Valor total ajustado pelo administrativo: R$ {{ os.valor_total_manual|floatformat:2 }}</p>
+    <p class="text-xs text-ink-muted mt-1">Esse valor substitui a soma dos itens abaixo na medição - a lista continua mostrando o que foi lançado, mas quem conta pro fechamento é esse valor.</p>
+</div>
+{% endif %}
+
 <div class="flex gap-2 mb-4">
     <a href="{% url 'lider_editar_os' os.pk %}" class="jsx-btn-secondary flex-1 text-center text-sm py-2.5">
         Editar

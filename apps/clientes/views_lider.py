@@ -115,6 +115,21 @@ def montar_grupos_do_lider(lider):
     ).select_related("cliente")
     for os in vistorias:
         periodo = periodo_para_os(os)
+        # Valor TOTAL manual substitui tudo (serviço + materiais + custos/serviços extras) por
+        # uma única linha - corrige rápido um erro de lançamento ou aplica um desconto no total
+        # final, sem precisar editar cada item que o técnico registrou.
+        if os.valor_total_manual is not None:
+            grupos[periodo].append(
+                {
+                    "cliente": os.cliente,
+                    "os": os,
+                    "descricao": "Total ajustado (admin)",
+                    "valor": os.valor_total_manual,
+                    "tipo_linha": "servico",
+                    "uso_id": None,
+                }
+            )
+            continue
         valor = os.valor_servico_manual if os.valor_servico_manual is not None else precos.valor_vistoria
         grupos[periodo].append(
             {
@@ -160,12 +175,25 @@ def montar_grupos_do_lider(lider):
     ).select_related("cliente")
     for os in instalacoes:
         cliente = os.cliente
+        periodo = periodo_para_os(os)
+        if os.valor_total_manual is not None:
+            grupos[periodo].append(
+                {
+                    "cliente": cliente,
+                    "os": os,
+                    "descricao": "Total ajustado (admin)",
+                    "valor": os.valor_total_manual,
+                    "tipo_linha": "servico",
+                    "uso_id": None,
+                }
+            )
+            continue
+
         valor_painel = cliente.quantidade_modulos * precos.valor_placa
         valor_padrao = precos.valor_padrao if cliente.instalacao_padrao else 0
         valor_automatico = valor_painel + valor_padrao
         valor_base = os.valor_servico_manual if os.valor_servico_manual is not None else valor_automatico
 
-        periodo = periodo_para_os(os)
         grupos[periodo].append(
             {
                 "cliente": cliente, "os": os, "descricao": "Instalação", "valor": valor_base,
@@ -235,6 +263,19 @@ def montar_grupos_do_lider(lider):
     for os in manutencoes:
         cliente = os.cliente
         periodo = periodo_para_os(os)
+
+        if os.valor_total_manual is not None:
+            grupos[periodo].append(
+                {
+                    "cliente": cliente,
+                    "os": os,
+                    "descricao": "Total ajustado (admin)",
+                    "valor": os.valor_total_manual,
+                    "tipo_linha": "servico",
+                    "uso_id": None,
+                }
+            )
+            continue
 
         if os.valor_servico_manual is not None:
             grupos[periodo].append(
